@@ -12,6 +12,8 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
+print("[Urban ESP] iniciando script...")
+
 -- ============================================================
 -- CONFIG
 -- ============================================================
@@ -544,31 +546,31 @@ local gui = new_instance("ScreenGui", {
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 })
 
--- escolhe o melhor parent disponível no executor (gethui > protect_gui > CoreGui > PlayerGui)
+-- parent da GUI: PlayerGui primeiro (mais compatível e sempre visível),
+-- com protect_gui se existir; fallback pra CoreGui / gethui só se PlayerGui falhar
 do
     local parented = false
-    if typeof(gethui) == "function" then
-        local ok, hidden = pcall(gethui)
-        if ok and hidden then
-            local ok2 = pcall(function()
-                gui.Parent = hidden
-            end)
-            parented = ok2
-        end
-    end
-    if not parented and typeof(syn) == "table" and type(syn.protect_gui) == "function" then
-        local ok = pcall(function()
+    if typeof(syn) == "table" and type(syn.protect_gui) == "function" then
+        parented = pcall(function()
             syn.protect_gui(gui)
             gui.Parent = PlayerGui
         end)
-        parented = ok
     end
     if not parented then
-        local ok = pcall(function()
+        parented = pcall(function()
+            gui.Parent = PlayerGui
+        end)
+    end
+    if not parented then
+        pcall(function()
             gui.Parent = game:GetService("CoreGui")
         end)
-        if not ok then
-            gui.Parent = PlayerGui
+        if not gui.Parent then
+            pcall(function()
+                if typeof(gethui) == "function" then
+                    gui.Parent = gethui()
+                end
+            end)
         end
     end
 end
