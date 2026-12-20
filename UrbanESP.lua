@@ -107,7 +107,7 @@ local function text_label(parent, props)
     props.RichText = props.RichText or false
     props.TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left
     props.TextYAlignment = props.TextYAlignment or Enum.TextYAlignment.Center
-    props.Font = props.Font or Enum.Font.GothamSemibold
+    props.Font = props.Font or Enum.Font.GothamMedium
     props.TextColor3 = props.TextColor3 or C.text
     props.Text = props.Text or ""
     props.Parent = parent
@@ -139,12 +139,15 @@ end
 local function setup_drawing_esp()
     local entries = {}
 
-    local fov_circle = Drawing.new("Circle")
-    fov_circle.Thickness = 1.5
-    fov_circle.Filled = false
-    fov_circle.NumSides = 64
-    fov_circle.Transparency = 1
-    fov_circle.Visible = false
+    local fov_circle = nil
+    pcall(function()
+        fov_circle = Drawing.new("Circle")
+        fov_circle.Thickness = 1.5
+        fov_circle.Filled = false
+        fov_circle.NumSides = 64
+        fov_circle.Transparency = 1
+        fov_circle.Visible = false
+    end)
 
     local function create_entry(player)
         if entries[player] then return entries[player] end
@@ -293,10 +296,12 @@ local function setup_drawing_esp()
         local viewport = camera.ViewportSize
         local camera_pos = camera.CFrame.Position
 
-        fov_circle.Color = Themes[Config.ThemeIndex].Box
-        fov_circle.Radius = Config.AimFOV
-        fov_circle.Position = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
-        fov_circle.Visible = Config.AimEnabled and Config.ShowFOV
+        if fov_circle then
+            fov_circle.Color = Themes[Config.ThemeIndex].Box
+            fov_circle.Radius = Config.AimFOV
+            fov_circle.Position = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
+            fov_circle.Visible = Config.AimEnabled and Config.ShowFOV
+        end
 
         for player, e in pairs(entries) do
             update_player(player, e, camera, viewport, camera_pos)
@@ -322,6 +327,7 @@ end
 -- ============================================================
 
 local aim_held = false
+local aim_touch_held = false
 local aim_target_player = nil
 local aim_last_pos = nil
 
@@ -443,7 +449,7 @@ end
 local AIM_RENDER_NAME = "UrbanESP_Aim"
 
 local function aim_step(dt)
-    if not Config.AimEnabled or not aim_held then
+    if not Config.AimEnabled or not (aim_held or aim_touch_held) then
         aim_target_player = nil
         aim_last_pos = nil
         return
@@ -517,10 +523,12 @@ local function setup_highlight_esp()
 end
 
 local function start_esp()
+    local ok = false
     if Drawing then
-        setup_drawing_esp()
-    else
-        setup_highlight_esp()
+        ok = pcall(setup_drawing_esp)
+    end
+    if not ok then
+        pcall(setup_highlight_esp)
     end
 end
 
@@ -534,8 +542,36 @@ local gui = new_instance("ScreenGui", {
     IgnoreGuiInset = true,
     DisplayOrder = 500,
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-    Parent = PlayerGui,
 })
+
+-- escolhe o melhor parent disponível no executor (gethui > protect_gui > CoreGui > PlayerGui)
+do
+    local parented = false
+    if typeof(gethui) == "function" then
+        local ok, hidden = pcall(gethui)
+        if ok and hidden then
+            local ok2 = pcall(function()
+                gui.Parent = hidden
+            end)
+            parented = ok2
+        end
+    end
+    if not parented and typeof(syn) == "table" and type(syn.protect_gui) == "function" then
+        local ok = pcall(function()
+            syn.protect_gui(gui)
+            gui.Parent = PlayerGui
+        end)
+        parented = ok
+    end
+    if not parented then
+        local ok = pcall(function()
+            gui.Parent = game:GetService("CoreGui")
+        end)
+        if not ok then
+            gui.Parent = PlayerGui
+        end
+    end
+end
 
 local function make_draggable(frame, area)
     local state = { dragging = false, moved = false, start_pos = nil, start_input = nil }
@@ -858,7 +894,7 @@ local function add_section(parent, title, right_text, y_pos)
             Position = UDim2.fromOffset(2, y_pos),
             Size = UDim2.fromOffset(CONTENT_W - 4, 14),
             Text = right_text,
-            Font = Enum.Font.GothamSemibold,
+            Font = Enum.Font.GothamMedium,
             TextSize = 10,
             TextColor3 = Color3.fromRGB(79, 88, 102),
             TextXAlignment = Enum.TextXAlignment.Right,
@@ -1063,7 +1099,7 @@ local function make_chip(parent, x_pos, y_pos, label_text, key)
         Position = UDim2.fromOffset(26, 0),
         Size = UDim2.fromOffset(CHIP_W - 56, CHIP_H),
         Text = label_text,
-        Font = Enum.Font.GothamSemibold,
+        Font = Enum.Font.GothamMedium,
         TextSize = 12,
         TextColor3 = C.muted,
         ZIndex = 2,
@@ -1164,7 +1200,7 @@ local function make_slider(parent, y_pos, title, min_val, max_val, initial, suff
         Position = UDim2.fromOffset(13, 10),
         Size = UDim2.fromOffset(200, 16),
         Text = title,
-        Font = Enum.Font.GothamSemibold,
+        Font = Enum.Font.GothamMedium,
         TextSize = 12,
         TextColor3 = Color3.fromRGB(182, 191, 203),
     })
@@ -1305,7 +1341,7 @@ text_label(theme_card, {
     Position = UDim2.fromOffset(13, 10),
     Size = UDim2.fromOffset(150, 16),
     Text = "Cor do ESP",
-    Font = Enum.Font.GothamSemibold,
+    Font = Enum.Font.GothamMedium,
     TextSize = 12,
     TextColor3 = Color3.fromRGB(182, 191, 203),
 })
@@ -1436,6 +1472,7 @@ local aim_switch = make_switch(aim_hero, Vector2.new(1, 0.5), UDim2.new(1, -13, 
     Config.AimEnabled = state
     if not state then
         aim_held = false
+        aim_touch_held = false
     end
     if update_aim_ui then
         update_aim_ui()
@@ -1478,7 +1515,7 @@ text_label(bind_card, {
     Position = UDim2.fromOffset(13, 9),
     Size = UDim2.fromOffset(200, 16),
     Text = "Tecla de mira",
-    Font = Enum.Font.GothamSemibold,
+    Font = Enum.Font.GothamMedium,
     TextSize = 12,
     TextColor3 = Color3.fromRGB(182, 191, 203),
 })
@@ -1487,7 +1524,7 @@ local aim_bind_hint = text_label(bind_card, {
     Position = UDim2.fromOffset(13, 27),
     Size = UDim2.fromOffset(200, 15),
     Text = "segure para travar no alvo",
-    Font = Enum.Font.GothamSemibold,
+    Font = Enum.Font.GothamMedium,
     TextSize = 10,
     TextColor3 = C.accent,
 })
@@ -1542,7 +1579,7 @@ text_label(footer, {
     Position = UDim2.fromOffset(2, 14),
     Size = UDim2.fromOffset(50, 24),
     Text = "Alternar",
-    Font = Enum.Font.GothamSemibold,
+    Font = Enum.Font.GothamMedium,
     TextSize = 11,
     TextColor3 = Color3.fromRGB(127, 136, 149),
 })
@@ -1573,7 +1610,7 @@ local footer_hint = text_label(footer, {
     Position = UDim2.fromOffset(2, 14),
     Size = UDim2.fromOffset(CONTENT_W - 4, 24),
     Text = "arraste pelo topo · ESP",
-    Font = Enum.Font.GothamSemibold,
+    Font = Enum.Font.GothamMedium,
     TextSize = 10,
     TextColor3 = Color3.fromRGB(79, 88, 102),
     TextXAlignment = Enum.TextXAlignment.Right,
@@ -1652,7 +1689,7 @@ local float_sub = text_label(float_btn, {
     Position = UDim2.fromOffset(56, 27),
     Size = UDim2.fromOffset(100, 14),
     Text = "",
-    Font = Enum.Font.GothamSemibold,
+    Font = Enum.Font.GothamMedium,
     TextSize = 10,
     TextColor3 = C.muted,
     TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1679,6 +1716,101 @@ local float_key_label = text_label(float_key, {
     TextColor3 = Color3.fromRGB(231, 237, 244),
     TextXAlignment = Enum.TextXAlignment.Center,
 })
+
+-- ============================================================
+-- BOTÃO AIM (segurar na tela — funciona no toque)
+-- ============================================================
+
+local aim_btn = new_instance("TextButton", {
+    Name = "AimButton",
+    Parent = gui,
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(1, -22, 0.62, 0),
+    Size = UDim2.fromOffset(64, 64),
+    BackgroundTransparency = 1,
+    Text = "",
+    AutoButtonColor = false,
+    Visible = false,
+    BorderSizePixel = 0,
+})
+make_draggable(aim_btn, aim_btn)
+
+local aim_btn_bg = new_instance("Frame", {
+    Parent = aim_btn,
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = Color3.fromRGB(11, 15, 21),
+    BackgroundTransparency = 0.10,
+    BorderSizePixel = 0,
+})
+corner(aim_btn_bg, 999)
+local aim_btn_stroke = stroke(aim_btn_bg, C.accent, 0.45, 1.5)
+
+local aim_btn_ring = new_instance("Frame", {
+    Parent = aim_btn,
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.40),
+    Size = UDim2.fromOffset(26, 26),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+})
+corner(aim_btn_ring, 999)
+local aim_btn_ring_stroke = stroke(aim_btn_ring, C.accent, 0.1, 2)
+
+local aim_btn_dot = new_instance("Frame", {
+    Parent = aim_btn,
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.40),
+    Size = UDim2.fromOffset(6, 6),
+    BackgroundColor3 = C.accent,
+    BorderSizePixel = 0,
+})
+corner(aim_btn_dot, 999)
+
+local aim_btn_label = text_label(aim_btn, {
+    Position = UDim2.fromOffset(0, 42),
+    Size = UDim2.fromOffset(64, 14),
+    Text = "AIM",
+    Font = Enum.Font.GothamBold,
+    TextSize = 10,
+    TextColor3 = C.accent,
+    TextXAlignment = Enum.TextXAlignment.Center,
+})
+
+local function set_aim_btn_pressed(pressed)
+    if pressed then
+        aim_btn_bg.BackgroundColor3 = C.accent
+        aim_btn_bg.BackgroundTransparency = 0
+        aim_btn_stroke.Color = C.accent
+        aim_btn_stroke.Transparency = 0
+        aim_btn_ring_stroke.Color = logo_dark
+        aim_btn_ring_stroke.Transparency = 0
+        aim_btn_dot.BackgroundColor3 = logo_dark
+        aim_btn_label.TextColor3 = logo_dark
+    else
+        aim_btn_bg.BackgroundColor3 = Color3.fromRGB(11, 15, 21)
+        aim_btn_bg.BackgroundTransparency = 0.10
+        aim_btn_stroke.Color = C.accent
+        aim_btn_stroke.Transparency = 0.45
+        aim_btn_ring_stroke.Color = C.accent
+        aim_btn_ring_stroke.Transparency = 0.1
+        aim_btn_dot.BackgroundColor3 = C.accent
+        aim_btn_label.TextColor3 = C.accent
+    end
+end
+
+aim_btn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        aim_touch_held = true
+        set_aim_btn_pressed(true)
+    end
+end)
+
+aim_btn.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        aim_touch_held = false
+        set_aim_btn_pressed(false)
+    end
+end)
 -- ============================================================
 -- WATERMARK (canto superior direito)
 -- ============================================================
@@ -1734,7 +1866,7 @@ local wm_count = text_label(wm, {
     AutomaticSize = Enum.AutomaticSize.X,
     Size = UDim2.fromOffset(0, 30),
     Text = "· 0 jogadores",
-    Font = Enum.Font.GothamSemibold,
+    Font = Enum.Font.GothamMedium,
     TextSize = 10,
     TextColor3 = C.muted,
 })
@@ -1805,12 +1937,17 @@ end
 
 update_aim_ui = function()
     local name = bind_name(Config.AimBind)
-    aim_sub.Text = (Config.AimEnabled and "armado" or "desligado") .. " · segure " .. name
+    aim_sub.Text = Config.AimEnabled and ("armado · " .. name .. " ou botão AIM") or "desligado"
     aim_bind_label.Text = name
     local w = math.clamp(24 + #name * 7, 60, 110)
     aim_bind_btn.Size = UDim2.fromOffset(w, 26)
-    aim_bind_hint.Text = Config.AimEnabled and "segure para travar no alvo" or "ligue o aimbot acima"
+    aim_bind_hint.Text = Config.AimEnabled and "segure o botão AIM ou a tecla" or "ligue o aimbot acima"
     aim_bind_hint.TextColor3 = Config.AimEnabled and C.accent or C.dim
+    aim_btn.Visible = Config.AimEnabled
+    if not Config.AimEnabled then
+        aim_touch_held = false
+        set_aim_btn_pressed(false)
+    end
     update_float_sub()
 end
 
@@ -1941,3 +2078,5 @@ update_key_ui()
 update_aim_ui()
 set_master(Config.Enabled, true)
 switch_tab("esp")
+
+print("[Urban ESP] carregado — GUI aberta. ESP: " .. Config.ToggleKey.Name:upper() .. " | AIM: segure " .. bind_name(Config.AimBind) .. " ou o botão AIM")
