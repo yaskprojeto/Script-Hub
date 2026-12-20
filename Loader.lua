@@ -7,7 +7,7 @@
     Versao do script: commit 3490241
 --]]
 
-local VERSION = "3490241"
+local VERSION = "4fa5583"
 
 local sources = {
     "https://raw.githubusercontent.com/yaskprojeto/Script-Hub/" .. VERSION .. "/UrbanESP.lua",
